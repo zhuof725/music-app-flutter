@@ -4,13 +4,13 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  file_picker: ^8.1.6
-  just_audio: ^0.9.42
+  file_picker: ^13.4.1
+  just_audio: ^0.10.6
   path_provider: ^2.1.5
 
 flutter:

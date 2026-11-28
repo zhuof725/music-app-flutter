@@ -56,14 +56,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() => _importing = true);
 
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.audio,
-        allowMultiple: true,
-      );
-      if (result == null || result.files.isEmpty) return;
+      // file_picker 13:pickFiles 直接返回文件列表,空表示取消
+      final files = await FilePicker.pickFiles(type: FileType.audio);
+      if (files.isEmpty) return;
 
       final picks = <PickedAudio>[];
-      for (final file in result.files) {
+      for (final file in files) {
         final path = file.path;
         if (path != null && path.isNotEmpty) {
           picks.add(PickedAudio(name: file.name, path: path));
