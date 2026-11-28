@@ -1,0 +1,17 @@
+name: local_music
+description: 本地音乐播放器(Flutter,Android / iOS 双端)
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^8.1.6
+  just_audio: ^0.9.42
+  path_provider: ^2.1.5
+
+flutter:
+  uses-material-design: true

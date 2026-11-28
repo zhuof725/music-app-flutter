@@ -1,0 +1,98 @@
+name: Build Flutter (APK + IPA)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # 仓库里只放业务代码,android/ios 每次构建时由 flutter create 生成
+      - name: 生成平台目录
+        run: |
+          flutter create --org com.example --project-name local_music --platforms=android,ios scaffold
+          cp -R scaffold/android scaffold/ios .
+          rm -rf scaffold
+
+      # 固定调试签名,保证每次构建的 APK 签名一致(可以直接覆盖安装)
+      - name: 恢复固定签名
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          fi
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: 构建 APK
+        run: flutter build apk --release
+
+      - name: 发布 APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.sha }}
+          name: 本地音乐 build ${{ github.run_number }}
+          body: |
+            Android:已签名 APK,直接安装
+            iOS:未签名 IPA,需自行重签后安装
+            提交:${{ github.sha }}
+          files: build/app/outputs/flutter-apk/app-release.apk
+          fail_on_unmatched_files: true
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: 生成平台目录
+        run: |
+          flutter create --org com.example --project-name local_music --platforms=android,ios scaffold
+          cp -R scaffold/android scaffold/ios .
+          rm -rf scaffold
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: 构建 iOS(不签名)
+        run: flutter build ios --release --no-codesign
+
+      - name: 打包 IPA
+        run: |
+          set -euo pipefail
+          test -d build/ios/iphoneos/Runner.app
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry local-music-unsigned.ipa Payload
+          ls -lh local-music-unsigned.ipa
+
+      - name: 发布 IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.sha }}
+          files: local-music-unsigned.ipa
+          fail_on_unmatched_files: true
