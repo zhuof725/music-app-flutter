@@ -1,0 +1,13 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.DS_Store
+
+# 平台目录由 CI/本地 flutter create 生成
+/android/
+/ios/
+/scaffold/
