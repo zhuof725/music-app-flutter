@@ -4,6 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/player_controller.dart';
 import '../services/settings_store.dart';
+import 'glass.dart';
 import 'cover.dart';
 
 class MiniPlayer extends StatelessWidget {
@@ -22,11 +23,10 @@ class MiniPlayer extends StatelessWidget {
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Material(
-            color: const Color(0xFFF2F2F4),
-            borderRadius: BorderRadius.circular(28),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(28),
+          child: GlassBox(
+            radius: 28,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: onOpen,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -105,21 +105,13 @@ class FloatingTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      height: 66,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(33),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: GlassBox(
+        radius: 33,
+        child: SizedBox(
+          height: 66,
+          child: Row(
         children: List.generate(_items.length, (i) {
           final selected = i == index;
           final item = _items[i];
@@ -154,7 +146,9 @@ class FloatingTabBar extends StatelessWidget {
           );
         }),
       ),
-    );
+    ),
+  ),
+);
   }
 }
 

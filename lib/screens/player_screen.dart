@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import '../services/player_controller.dart';
 import '../services/settings_store.dart';
 import '../widgets/cover.dart';
+import '../widgets/glass.dart';
 
 /// 播放页:整屏封面做背景,底部弹层选音质。
 class PlayerScreen extends StatefulWidget {
@@ -184,13 +185,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     const Spacer(),
                     GestureDetector(
                       onTap: () => _showQuality(context),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
+                      child: GlassBox(
+                        radius: 12,
+                        blur: 8,
+                        tint: const Color(0x26FFFFFF),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             const Icon(Icons.graphic_eq, size: 14, color: Colors.white70),
@@ -200,6 +201,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               style: const TextStyle(fontSize: 12, color: Colors.white70),
                             ),
                           ],
+                        ),
                         ),
                       ),
                     ),
