@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/track.dart';
@@ -121,6 +122,28 @@ class LibraryService {
     );
     if (await index.exists()) await index.delete();
     await temp.rename(index.path);
+  }
+
+  /// 打开系统选择器并导入,返回成功导入的数量
+  Future<int> pickAndImport() async {
+    final files = await FilePicker.pickFiles(type: FileType.audio);
+    if (files.isEmpty) return 0;
+
+    final picks = <PickedAudio>[];
+    for (final file in files) {
+      final path = file.path;
+      if (path != null && path.isNotEmpty) {
+        picks.add(PickedAudio(name: file.name, path: path));
+      }
+    }
+    if (picks.isEmpty) return 0;
+
+    final outcome = await importFiles(picks);
+    if (outcome.added.isNotEmpty) {
+      final existing = await load();
+      await save([...outcome.added, ...existing]);
+    }
+    return outcome.added.length;
   }
 
   Future<ImportOutcome> importFiles(List<PickedAudio> files) async {

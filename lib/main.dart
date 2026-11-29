@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
-import 'screens/library_screen.dart';
+import 'screens/root_shell.dart';
+import 'services/settings_store.dart';
+import 'services/source_store.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SettingsStore.instance.load();
+  await SourceStore.instance.load();
   runApp(const MusicApp());
 }
 
@@ -13,16 +17,18 @@ class MusicApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '本地音乐',
+      title: '音乐',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: Colors.white,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1DB954),
-          brightness: Brightness.dark,
-        ),
+          seedColor: const Color(0xFFE5484D),
+          brightness: Brightness.light,
+        ).copyWith(surface: Colors.white),
       ),
-      home: const LibraryScreen(),
+      home: const RootShell(),
     );
   }
 }

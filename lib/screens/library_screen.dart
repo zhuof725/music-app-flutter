@@ -1,245 +1,319 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
 
-import '../models/track.dart';
+import '../models/song.dart';
+import '../models/track.dart' show Track;
 import '../services/library_service.dart';
-import '../services/player_service.dart';
+import '../services/player_controller.dart';
+import '../services/settings_store.dart';
+import '../widgets/cover.dart';
+import '../widgets/mini_player.dart';
 import 'player_screen.dart';
+import 'sources_screen.dart';
 
-class LibraryScreen extends StatefulWidget {
+class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
 
   @override
-  State<LibraryScreen> createState() => _LibraryScreenState();
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 190),
+        children: [
+          _buildHeader(context),
+          const SizedBox(height: 8),
+          _Row(
+            icon: Icons.queue_music,
+            color: const Color(0xFFE5484D),
+            label: '播放列表',
+            onTap: () => _open(context, const _PlaylistPage()),
+          ),
+          _Row(
+            icon: Icons.mic,
+            color: const Color(0xFFE5484D),
+            label: '艺人',
+            onTap: () => _toast(context, '艺人页还没做'),
+          ),
+          _Row(
+            icon: Icons.album,
+            color: const Color(0xFFE5484D),
+            label: '专辑',
+            onTap: () => _toast(context, '专辑页还没做'),
+          ),
+          _Row(
+            icon: Icons.music_note,
+            color: const Color(0xFFE5484D),
+            label: '歌曲',
+            onTap: () => _open(context, const LocalSongsPage()),
+          ),
+          const SizedBox(height: 12),
+          _Row(
+            icon: Icons.extension,
+            color: const Color(0xFF3A3A3C),
+            label: '音源管理',
+            onTap: () => _open(context, const SourcesScreen()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Row(
+        children: [
+          const Text(
+            '资料库',
+            style: TextStyle(
+              fontSize: 34,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF111114),
+              letterSpacing: -0.5,
+            ),
+          ),
+          const Spacer(),
+          _CircleButton(icon: Icons.add, onTap: () => _toast(context, '新建播放列表还没做')),
+          const SizedBox(width: 8),
+          _CircleButton(icon: Icons.checklist, onTap: () => _toast(context, '排序还没做')),
+          const SizedBox(width: 8),
+          const CircleAvatar(
+            radius: 19,
+            backgroundColor: Color(0xFFB9C4E8),
+            child: Text('想', style: TextStyle(fontSize: 14, color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _open(BuildContext context, Widget page) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  void _toast(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
-  final LibraryService _library = LibraryService();
-  final PlayerService _playerService = PlayerService.instance;
+class _CircleButton extends StatelessWidget {
+  const _CircleButton({required this.icon, required this.onTap});
 
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFFE2E2E6)),
+        ),
+        child: Icon(icon, size: 20, color: const Color(0xFF1C1C1E)),
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Icon(icon, color: color, size: 22),
+                const SizedBox(width: 14),
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 17, color: Color(0xFF111114)),
+                ),
+                const Spacer(),
+                const Icon(Icons.chevron_right, color: Color(0xFFB0B0B5)),
+              ],
+            ),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.only(left: 52),
+          child: Divider(height: 1, color: Color(0xFFEDEDF0)),
+        ),
+      ],
+    );
+  }
+}
+
+/// 本地导入的歌曲
+class LocalSongsPage extends StatefulWidget {
+  const LocalSongsPage({super.key});
+
+  @override
+  State<LocalSongsPage> createState() => _LocalSongsPageState();
+}
+
+class _LocalSongsPageState extends State<LocalSongsPage> {
+  final LibraryService _library = LibraryService();
   List<Track> _tracks = const [];
   bool _loading = true;
   bool _importing = false;
-  String? _error;
-  String? _nowPlaying;
 
   @override
   void initState() {
     super.initState();
-    _loadLibrary();
+    _load();
   }
 
-  Future<void> _loadLibrary() async {
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final tracks = await _library.load();
+    if (!mounted) return;
     setState(() {
-      _loading = true;
-      _error = null;
+      _tracks = tracks;
+      _loading = false;
     });
-    try {
-      final tracks = await _library.load();
-      if (!mounted) return;
-      setState(() {
-        _tracks = tracks;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = '曲库读取失败,请重试';
-      });
-    }
   }
 
-  Future<void> _importTracks() async {
-    if (_importing || _loading) return;
+  Future<void> _import() async {
     setState(() => _importing = true);
-
     try {
-      // file_picker 13:pickFiles 直接返回文件列表,空表示取消
-      final files = await FilePicker.pickFiles(type: FileType.audio);
-      if (files.isEmpty) return;
-
-      final picks = <PickedAudio>[];
-      for (final file in files) {
-        final path = file.path;
-        if (path != null && path.isNotEmpty) {
-          picks.add(PickedAudio(name: file.name, path: path));
-        }
-      }
-      if (picks.isEmpty) {
-        _toast('选中的文件无法读取');
-        return;
-      }
-
-      final outcome = await _library.importFiles(picks);
-      final merged = [...outcome.added, ..._tracks];
-      await _library.save(merged);
-
-      if (!mounted) return;
-      setState(() => _tracks = merged);
-
-      if (outcome.failed > 0) {
-        _toast('已导入 ${outcome.added.length} 首,${outcome.failed} 首失败');
+      final files = await _library.pickAndImport();
+      if (files > 0) await _load();
+      if (mounted && files > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已导入 $files 首')),
+        );
       }
     } catch (e) {
-      _toast('导入失败:$e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导入失败:$e')));
+      }
     } finally {
       if (mounted) setState(() => _importing = false);
     }
   }
 
-  Future<void> _openTrack(Track track) async {
-    try {
-      final path = await _library.pathFor(track);
-      await _playerService.playFile(path, track.title);
-      if (!mounted) return;
-      setState(() => _nowPlaying = track.title);
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const PlayerScreen()),
-      );
-    } catch (e) {
-      _toast('播放失败:$e');
+  Future<void> _play(Track track) async {
+    final path = await _library.pathFor(track);
+    final songs = <Song>[];
+    for (final t in _tracks) {
+      songs.add(Song(
+        id: 'local:${t.fileName}',
+        title: t.title,
+        artist: '本地文件',
+        platform: 'local',
+        localPath: t.fileName == track.fileName ? path : await _library.pathFor(t),
+      ));
     }
-  }
-
-  void _toast(String message) {
+    final song = songs.firstWhere((s) => s.id == 'local:${track.fileName}');
+    await PlayerController.instance.playSong(song, queue: songs, index: songs.indexOf(song));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PlayerScreen()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('本地音乐'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        title: const Text('歌曲'),
         actions: [
-          IconButton(
-            tooltip: '刷新',
-            onPressed: _loading ? null : _loadLibrary,
-            icon: const Icon(Icons.refresh),
+          TextButton(
+            onPressed: _importing ? null : _import,
+            child: Text(_importing ? '导入中' : '导入'),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _importing || _loading ? null : _importTracks,
-        icon: _importing
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.add),
-        label: Text(_importing ? '导入中' : '导入歌曲'),
-      ),
-      body: _buildBody(),
-      bottomNavigationBar: _nowPlaying == null
-          ? null
-          : _MiniPlayer(
-              title: _nowPlaying!,
-              playerService: _playerService,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PlayerScreen()),
-              ),
-            ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: _loadLibrary, child: const Text('重试')),
-          ],
-        ),
-      );
-    }
-    if (_tracks.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 32),
-          child: Text(
-            '还没有歌曲。\n点右下角「导入歌曲」,从系统文件里选择音频。',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 96),
-      itemCount: _tracks.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final track = _tracks[index];
-        return ListTile(
-          leading: const Icon(Icons.music_note),
-          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            track.fileName.split('.').last.toUpperCase(),
-            style: const TextStyle(fontSize: 12),
-          ),
-          onTap: () => _openTrack(track),
-        );
-      },
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _tracks.isEmpty
+              ? const Center(
+                  child: Text('还没有本地歌曲,点右上角导入', style: TextStyle(color: Color(0xFF8A8A8E))),
+                )
+              : ListView.builder(
+                  itemCount: _tracks.length,
+                  itemBuilder: (context, i) {
+                    final track = _tracks[i];
+                    return ListTile(
+                      leading: const Icon(Icons.music_note),
+                      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(track.fileName.split('.').last.toUpperCase()),
+                      onTap: () => _play(track),
+                    );
+                  },
+                ),
     );
   }
 }
 
-class _MiniPlayer extends StatelessWidget {
-  const _MiniPlayer({
-    required this.title,
-    required this.playerService,
-    required this.onTap,
-  });
-
-  final String title;
-  final PlayerService playerService;
-  final VoidCallback onTap;
+/// 收藏 + 最近播放
+class _PlaylistPage extends StatelessWidget {
+  const _PlaylistPage();
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: InkWell(
-        onTap: onTap,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                const Icon(Icons.graphic_eq),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-                StreamBuilder<PlayerState>(
-                  stream: playerService.player.playerStateStream,
-                  builder: (context, snapshot) {
-                    final state = snapshot.data;
-                    final playing = state?.playing == true &&
-                        state?.processingState != ProcessingState.completed;
-                    return IconButton(
-                      tooltip: playing ? '暂停' : '播放',
-                      onPressed: () => playerService.toggle(),
-                      icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          title: const Text('播放列表'),
+          bottom: const TabBar(labelColor: Color(0xFF111114), tabs: [Tab(text: '收藏'), Tab(text: '最近播放')]),
         ),
+        body: AnimatedBuilder(
+          animation: SettingsStore.instance,
+          builder: (context, _) {
+            final store = SettingsStore.instance;
+            return TabBarView(
+              children: [
+                _songList(store.favorites, '还没有收藏'),
+                _songList(store.recent, '还没有播放记录'),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _songList(List<Song> songs, String empty) {
+    if (songs.isEmpty) {
+      return Center(child: Text(empty, style: const TextStyle(color: Color(0xFF8A8A8E))));
+    }
+    return ListView.builder(
+      itemCount: songs.length,
+      itemBuilder: (context, i) => SongTile(
+        song: songs[i],
+        onTap: () async {
+          await PlayerController.instance.playSong(songs[i], queue: songs, index: i);
+        },
       ),
     );
   }

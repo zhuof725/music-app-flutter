@@ -9,7 +9,20 @@ permissions:
   contents: write
 
 jobs:
+  # 先做静态检查,几十秒就能拿到编译错误,不用等完整打包
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
   android:
+    needs: analyze
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +44,9 @@ jobs:
           cp -R scaffold/android scaffold/ios .
           rm -rf scaffold
 
+      - name: 补丁原生配置
+        run: python3 scripts/patch_native.py
+
       # 固定调试签名,保证每次构建的 APK 签名一致(可以直接覆盖安装)
       - name: 恢复固定签名
         env:
@@ -51,7 +67,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.sha }}
-          name: 本地音乐 build ${{ github.run_number }}
+          name: 音乐 build ${{ github.run_number }}
           body: |
             Android:已签名 APK,直接安装
             iOS:未签名 IPA,需自行重签后安装
@@ -60,6 +76,7 @@ jobs:
           fail_on_unmatched_files: true
 
   ios:
+    needs: analyze
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +92,9 @@ jobs:
           cp -R scaffold/android scaffold/ios .
           rm -rf scaffold
 
+      - name: 补丁原生配置
+        run: python3 scripts/patch_native.py
+
       - name: flutter pub get
         run: flutter pub get
 
@@ -87,12 +107,12 @@ jobs:
           test -d build/ios/iphoneos/Runner.app
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qry local-music-unsigned.ipa Payload
-          ls -lh local-music-unsigned.ipa
+          zip -qry music-unsigned.ipa Payload
+          ls -lh music-unsigned.ipa
 
       - name: 发布 IPA
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.sha }}
-          files: local-music-unsigned.ipa
+          files: music-unsigned.ipa
           fail_on_unmatched_files: true
