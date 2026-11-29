@@ -6,9 +6,12 @@ import 'package:just_audio/just_audio.dart';
 import '../services/player_controller.dart';
 import '../services/settings_store.dart';
 import '../widgets/cover.dart';
+import '../widgets/mini_player.dart' show formatDuration;
 import '../widgets/glass.dart';
 
-/// 播放页:整屏封面做背景,底部弹层选音质。
+/// 播放页(参考 MeiloX):
+/// 封面铺满做背景 → 大封面卡片 → 标题/艺人 + 收藏 → 进度 + 音质 →
+/// 三个大播放键 → 评论/随机/队列 底行
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
 
@@ -19,9 +22,6 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final PlayerController _controller = PlayerController.instance;
   double? _dragValue;
-
-  String _format(Duration d) =>
-      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -38,18 +38,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
           );
         }
 
+        final cover = song.coverUrl ?? '';
         return Scaffold(
           backgroundColor: Colors.black,
+          extendBodyBehindAppBar: true,
           body: Stack(
             fit: StackFit.expand,
             children: [
-              if (song.coverUrl != null && song.coverUrl!.isNotEmpty)
+              if (cover.isNotEmpty)
                 ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 60, sigmaY: 60),
                   child: Image.network(
-                    song.coverUrl!,
+                    cover,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF2A0E12)),
+                    errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF1B1B22)),
                   ),
                 ),
               DecoratedBox(
@@ -58,54 +60,77 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withValues(alpha: 0.35),
-                      Colors.black.withValues(alpha: 0.72),
+                      Colors.black.withValues(alpha: 0.15),
+                      Colors.black.withValues(alpha: 0.45),
+                      Colors.black.withValues(alpha: 0.85),
                     ],
+                    stops: const [0, 0.55, 1],
                   ),
                 ),
               ),
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Column(
                     children: [
-                      _buildTopBar(context, song.title),
-                      const Spacer(),
-                      Cover(url: song.coverUrl, size: 290, radius: 16),
-                      const SizedBox(height: 30),
-                      SizedBox(
-                        width: double.infinity,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              song.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 25,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                height: 1.2,
+                      _topBar(context),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        flex: 6,
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Cover(url: song.coverUrl, size: double.infinity, radius: 0),
+                                  // 封面下半部压暗,标题叠在上面时读得清
+                                  const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [Color(0x00000000), Color(0x73000000)],
+                                        stops: [0.55, 1],
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 18,
+                                    right: 18,
+                                    bottom: 16,
+                                    child: Text(
+                                      song.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 30,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                        height: 1.15,
+                                        shadows: [
+                                          Shadow(color: Color(0x80000000), blurRadius: 12),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 16, color: Color(0xB3FFFFFF)),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
+                      const SizedBox(height: 22),
+                      _titleRow(song),
+                      const SizedBox(height: 16),
+                      _progress(),
                       const SizedBox(height: 18),
-                      _buildProgress(context),
-                      const SizedBox(height: 12),
-                      _buildControls(),
-                      const SizedBox(height: 26),
-                      _buildVolume(),
+                      _controls(),
                       const Spacer(),
+                      _bottomActions(context),
+                      const SizedBox(height: 12),
                     ],
                   ),
                 ),
@@ -117,32 +142,89 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildTopBar(BuildContext context, String title) {
+  Widget _topBar(BuildContext context) {
     return Row(
       children: [
-        IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 30),
-        ),
-        const Spacer(),
-        if (_controller.resolving)
-          const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(3),
+              ),
             ),
           ),
-        IconButton(
-          onPressed: () => _showMore(context),
-          icon: const Icon(Icons.more_horiz, color: Colors.white, size: 28),
+        ),
+        SizedBox(
+          width: 48,
+          child: _controller.resolving
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  ),
+                )
+              : IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.expand_more, color: Colors.white, size: 28),
+                ),
         ),
       ],
     );
   }
 
-  Widget _buildProgress(BuildContext context) {
+  Widget _titleRow(song) {
+    final favorite = SettingsStore.instance.isFavorite(song);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                song.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                song.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16, color: Color(0x99FFFFFF)),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          onPressed: () => SettingsStore.instance.toggleFavorite(song),
+          iconSize: 28,
+          icon: Icon(
+            favorite ? Icons.star_rounded : Icons.star_border_rounded,
+            color: Colors.white,
+          ),
+        ),
+        IconButton(
+          onPressed: () => _showMore(context, song),
+          iconSize: 26,
+          icon: const Icon(Icons.more_horiz, color: Colors.white),
+        ),
+      ],
+    );
+  }
+
+  Widget _progress() {
     return StreamBuilder<Duration>(
       stream: _controller.positionStream,
       builder: (context, posSnap) {
@@ -150,7 +232,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return StreamBuilder<Duration?>(
           stream: _controller.durationStream,
           builder: (context, durSnap) {
-            final duration = durSnap.data ?? const Duration(seconds: 0);
+            final duration = durSnap.data ?? Duration.zero;
             final max = duration.inMilliseconds.toDouble();
             final base = _dragValue ?? position.inMilliseconds.toDouble();
             final value = max <= 0 ? 0.0 : base.clamp(0.0, max).toDouble();
@@ -159,12 +241,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
               children: [
                 SliderTheme(
                   data: SliderTheme.of(context).copyWith(
-                    trackHeight: 3,
+                    trackHeight: 4,
                     activeTrackColor: Colors.white,
                     inactiveTrackColor: Colors.white24,
                     thumbColor: Colors.white,
                     overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
                   ),
                   child: Slider(
                     value: value,
@@ -180,34 +262,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
                 Row(
                   children: [
-                    Text(_format(Duration(milliseconds: value.round())),
-                        style: const TextStyle(fontSize: 12, color: Color(0x8AFFFFFF))),
+                    Text(
+                      formatDuration(Duration(milliseconds: value.round())),
+                      style: const TextStyle(fontSize: 13, color: Color(0xB3FFFFFF)),
+                    ),
                     const Spacer(),
                     GestureDetector(
                       onTap: () => _showQuality(context),
                       child: GlassBox(
-                        radius: 12,
+                        radius: 14,
                         blur: 8,
                         tint: const Color(0x26FFFFFF),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                           child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.graphic_eq, size: 14, color: Colors.white70),
-                            const SizedBox(width: 4),
-                            Text(
-                              SettingsStore.instance.qualityLabel,
-                              style: const TextStyle(fontSize: 12, color: Colors.white70),
-                            ),
-                          ],
-                        ),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.graphic_eq, size: 14, color: Colors.white70),
+                              const SizedBox(width: 4),
+                              Text(
+                                SettingsStore.instance.qualityLabel,
+                                style: const TextStyle(fontSize: 12, color: Colors.white70),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                     const Spacer(),
-                    Text('-${_format(duration - Duration(milliseconds: value.round()))}',
-                        style: const TextStyle(fontSize: 12, color: Color(0x8AFFFFFF))),
+                    Text(
+                      '-${formatDuration(duration - Duration(milliseconds: value.round()))}',
+                      style: const TextStyle(fontSize: 13, color: Color(0xB3FFFFFF)),
+                    ),
                   ],
                 ),
               ],
@@ -218,7 +304,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildControls() {
+  Widget _controls() {
     return StreamBuilder<PlayerState>(
       stream: _controller.stateStream,
       builder: (context, snapshot) {
@@ -232,14 +318,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             IconButton(
-              iconSize: 44,
+              iconSize: 52,
               onPressed: _controller.previous,
               icon: const Icon(Icons.skip_previous, color: Colors.white),
             ),
-            const SizedBox(width: 26),
+            const SizedBox(width: 30),
             SizedBox(
-              width: 76,
-              height: 76,
+              width: 74,
+              height: 74,
               child: loading
                   ? const Center(
                       child: SizedBox(
@@ -249,17 +335,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     )
                   : IconButton(
-                      iconSize: 64,
+                      iconSize: 70,
                       onPressed: _controller.toggle,
                       icon: Icon(
-                        playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                        playing ? Icons.pause : Icons.play_arrow,
                         color: Colors.white,
                       ),
                     ),
             ),
-            const SizedBox(width: 26),
+            const SizedBox(width: 30),
             IconButton(
-              iconSize: 44,
+              iconSize: 52,
               onPressed: _controller.next,
               icon: const Icon(Icons.skip_next, color: Colors.white),
             ),
@@ -269,28 +355,84 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildVolume() {
+  Widget _bottomActions(BuildContext context) {
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        const Icon(Icons.volume_down, color: Color(0x8AFFFFFF), size: 20),
-        Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              activeTrackColor: Colors.white70,
-              inactiveTrackColor: Colors.white24,
-              thumbColor: Colors.white,
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-            ),
-            child: Slider(
-              value: _controller.volume,
-              onChanged: _controller.setVolume,
-            ),
-          ),
+        IconButton(
+          onPressed: () => _toast(context, '评论还没接'),
+          icon: const Icon(Icons.chat_bubble_outline, color: Colors.white70),
         ),
-        const Icon(Icons.volume_up, color: Color(0x8AFFFFFF), size: 20),
+        IconButton(
+          onPressed: () => _toast(context, '随机播放还没接'),
+          icon: const Icon(Icons.shuffle, color: Colors.white70),
+        ),
+        IconButton(
+          onPressed: () => _showQueue(context),
+          icon: const Icon(Icons.format_list_bulleted, color: Colors.white70),
+        ),
       ],
+    );
+  }
+
+  void _toast(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showQueue(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E1E22),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('播放队列', style: TextStyle(color: Colors.white70, fontSize: 13)),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: _controller.queue.length,
+                itemBuilder: (context, i) {
+                  final item = _controller.queue[i];
+                  final current = i == _controller.index;
+                  return ListTile(
+                    dense: true,
+                    title: Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: current ? const Color(0xFFE5484D) : Colors.white,
+                        fontWeight: current ? FontWeight.w700 : FontWeight.w400,
+                      ),
+                    ),
+                    subtitle: Text(
+                      item.artist,
+                      style: const TextStyle(color: Colors.white38, fontSize: 12),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _controller.playSong(item, index: i);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -303,7 +445,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return Container(
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           decoration: BoxDecoration(
-            color: const Color(0xFF2C2326),
+            color: const Color(0xFF1E1E22),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Column(
@@ -316,11 +458,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     _controller.applyQuality(option);
                   },
                   title: Text(
-                    switch (option) {
-                      'lossless' => '无损',
-                      'high' => '高品质',
-                      _ => '标准',
-                    },
+                    qualityName(option),
                     style: const TextStyle(color: Colors.white, fontSize: 16),
                   ),
                   trailing: store.quality == option
@@ -334,8 +472,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  void _showMore(BuildContext context) {
-    final song = _controller.current;
+  void _showMore(BuildContext context, song) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -343,7 +480,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFF2C2326),
+          color: const Color(0xFF1E1E22),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
@@ -352,11 +489,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ListTile(
               onTap: () {
                 Navigator.of(sheetContext).pop();
-                if (song != null) SettingsStore.instance.toggleFavorite(song);
+                SettingsStore.instance.toggleFavorite(song);
               },
-              leading: const Icon(Icons.favorite_border, color: Colors.white70),
+              leading: const Icon(Icons.star_border, color: Colors.white70),
               title: Text(
-                song != null && SettingsStore.instance.isFavorite(song) ? '取消收藏' : '收藏',
+                SettingsStore.instance.isFavorite(song) ? '取消收藏' : '收藏',
                 style: const TextStyle(color: Colors.white),
               ),
             ),
@@ -375,7 +512,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ListTile(
               onTap: () {
                 Navigator.of(sheetContext).pop();
-                if (song == null) return;
                 showDialog<void>(
                   context: context,
                   builder: (_) => AlertDialog(
@@ -397,3 +533,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 }
+
+String qualityName(String option) => switch (option) {
+      'lossless' => '无损',
+      'high' => '高品质',
+      _ => '标准',
+    };

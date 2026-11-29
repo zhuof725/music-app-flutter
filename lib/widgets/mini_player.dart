@@ -4,9 +4,10 @@ import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/player_controller.dart';
 import '../services/settings_store.dart';
-import 'glass.dart';
 import 'cover.dart';
+import 'glass.dart';
 
+/// 悬浮迷你播放条:封面 + 标题 + 上一首/播放/下一首
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key, required this.onOpen});
 
@@ -55,11 +56,17 @@ class MiniPlayer extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF8A8A8E),
+                              color: Color(0xFF6C6C70),
                             ),
                           ),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      onPressed: controller.previous,
+                      icon: const Icon(Icons.skip_previous),
+                      color: const Color(0xFF111114),
+                      iconSize: 24,
                     ),
                     StreamBuilder<PlayerState>(
                       stream: controller.stateStream,
@@ -75,6 +82,12 @@ class MiniPlayer extends StatelessWidget {
                         );
                       },
                     ),
+                    IconButton(
+                      onPressed: controller.next,
+                      icon: const Icon(Icons.skip_next),
+                      color: const Color(0xFF111114),
+                      iconSize: 24,
+                    ),
                   ],
                 ),
               ),
@@ -86,69 +99,89 @@ class MiniPlayer extends StatelessWidget {
   }
 }
 
+/// 悬浮底栏:三个标签 + 独立的搜索圆钮
 class FloatingTabBar extends StatelessWidget {
   const FloatingTabBar({
     super.key,
     required this.index,
     required this.onChanged,
+    required this.onSearch,
   });
 
   final int index;
   final ValueChanged<int> onChanged;
+  final VoidCallback onSearch;
 
   static const _items = [
-    (Icons.home_filled, Icons.home_outlined, '主页'),
-    (Icons.podcasts, Icons.podcasts_outlined, '广播'),
-    (Icons.library_music, Icons.library_music_outlined, '资料库'),
-    (Icons.search, Icons.search, '搜索'),
+    (Icons.home_filled, Icons.home_outlined, '首页'),
+    (Icons.explore, Icons.explore_outlined, '发现'),
+    (Icons.library_music, Icons.library_music_outlined, '媒体库'),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: GlassBox(
-        radius: 33,
-        child: SizedBox(
-          height: 66,
-          child: Row(
-        children: List.generate(_items.length, (i) {
-          final selected = i == index;
-          final item = _items[i];
-          return Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChanged(i),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    selected ? item.$1 : item.$2,
-                    size: 24,
-                    color: selected
-                        ? const Color(0xFFE5484D)
-                        : const Color(0xFF1C1C1E),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.$3,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color: selected
-                          ? const Color(0xFFE5484D)
-                          : const Color(0xFF1C1C1E),
-                    ),
-                  ),
-                ],
+      child: Row(
+        children: [
+          Expanded(
+            child: GlassBox(
+              radius: 33,
+              child: SizedBox(
+                height: 66,
+                child: Row(
+                  children: List.generate(_items.length, (i) {
+                    final selected = i == index;
+                    final item = _items[i];
+                    return Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onChanged(i),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              selected ? item.$1 : item.$2,
+                              size: 24,
+                              color: selected
+                                  ? const Color(0xFFE5484D)
+                                  : const Color(0xFF1C1C1E),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.$3,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                                color: selected
+                                    ? const Color(0xFFE5484D)
+                                    : const Color(0xFF1C1C1E),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
               ),
             ),
-          );
-        }),
+          ),
+          const SizedBox(width: 10),
+          GestureDetector(
+            onTap: onSearch,
+            child: GlassBox(
+              radius: 33,
+              child: const SizedBox(
+                width: 66,
+                height: 66,
+                child: Icon(Icons.search, size: 26, color: Color(0xFF1C1C1E)),
+              ),
+            ),
+          ),
+        ],
       ),
-    ),
-  ),
-);
+    );
   }
 }
 
@@ -199,10 +232,7 @@ class SongTile extends StatelessWidget {
                     song.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFF8A8A8E),
-                    ),
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF8A8A8E)),
                   ),
                 ],
               ),
@@ -211,11 +241,8 @@ class SongTile extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: Text(
-                  _format(song.duration!),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF8A8A8E),
-                  ),
+                  formatDuration(song.duration!),
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF8A8A8E)),
                 ),
               ),
             trailing ?? const SizedBox(width: 4),
@@ -224,7 +251,7 @@ class SongTile extends StatelessWidget {
       ),
     );
   }
-
-  static String _format(Duration d) =>
-      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 }
+
+String formatDuration(Duration d) =>
+    '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';

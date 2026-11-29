@@ -18,7 +18,7 @@ class LibraryScreen extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.only(bottom: 190),
+        padding: const EdgeInsets.only(bottom: 200),
         children: [
           _buildHeader(context),
           const SizedBox(height: 8),
@@ -64,12 +64,12 @@ class LibraryScreen extends StatelessWidget {
       child: Row(
         children: [
           const Text(
-            '资料库',
+            '媒体库',
             style: TextStyle(
-              fontSize: 34,
+              fontSize: 38,
               fontWeight: FontWeight.w800,
               color: Color(0xFF111114),
-              letterSpacing: -0.5,
+              letterSpacing: -1,
             ),
           ),
           const Spacer(),

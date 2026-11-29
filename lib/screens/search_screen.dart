@@ -6,14 +6,16 @@ import '../services/search_service.dart';
 import '../widgets/mini_player.dart';
 import 'player_screen.dart';
 
-class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+class SearchPage extends StatefulWidget {
+  const SearchPage({super.key, required this.onClose});
+
+  final VoidCallback onClose;
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  State<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchPageState extends State<SearchPage> {
   final TextEditingController _input = TextEditingController();
   final SearchService _service = SearchService();
 
@@ -79,6 +81,13 @@ class _SearchScreenState extends State<SearchScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(
               children: [
+                GestureDetector(
+                  onTap: widget.onClose,
+                  child: const Padding(
+                    padding: EdgeInsets.only(right: 12),
+                    child: Icon(Icons.keyboard_arrow_down, size: 28),
+                  ),
+                ),
                 Expanded(
                   child: Container(
                     height: 46,

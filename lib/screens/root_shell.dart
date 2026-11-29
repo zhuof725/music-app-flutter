@@ -5,11 +5,13 @@ import '../services/lx_runtime.dart';
 import '../services/player_controller.dart';
 import '../services/source_store.dart';
 import '../widgets/mini_player.dart';
+import 'discover_screen.dart';
 import 'home_screen.dart';
 import 'library_screen.dart';
 import 'player_screen.dart';
 import 'search_screen.dart';
 
+/// 外壳:三个标签(首页/发现/媒体库) + 独立搜索页
 class RootShell extends StatefulWidget {
   const RootShell({super.key});
 
@@ -19,6 +21,7 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   int _tab = 0;
+  bool _searchOpen = false;
 
   // 隐藏的 WebView:洛雪音源靠它执行
   late final WebViewController _lx = LxRuntime.instance.attach();
@@ -54,12 +57,12 @@ class _RootShellState extends State<RootShell> {
       body: Stack(
         children: [
           IndexedStack(
-            index: _tab,
+            index: _searchOpen ? 3 : _tab,
             children: [
-              HomeScreen(onSearchTap: () => setState(() => _tab = 3)),
-              const _RadioPage(),
+              HomeScreen(onSearchTap: () => setState(() => _searchOpen = true)),
+              const DiscoverScreen(),
               const LibraryScreen(),
-              const SearchScreen(),
+              SearchPage(onClose: () => setState(() => _searchOpen = false)),
             ],
           ),
           Positioned(
@@ -69,48 +72,25 @@ class _RootShellState extends State<RootShell> {
             height: 1,
             child: IgnorePointer(child: WebViewWidget(controller: _lx)),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  MiniPlayer(onOpen: _openPlayer),
-                  FloatingTabBar(
-                    index: _tab,
-                    onChanged: (i) => setState(() => _tab = i),
-                  ),
-                ],
+          if (!_searchOpen)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MiniPlayer(onOpen: _openPlayer),
+                    FloatingTabBar(
+                      index: _tab,
+                      onChanged: (i) => setState(() => _tab = i),
+                      onSearch: () => setState(() => _searchOpen = true),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _RadioPage extends StatelessWidget {
-  const _RadioPage();
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.podcasts, size: 48, color: Color(0xFFB0B0B5)),
-            const SizedBox(height: 12),
-            const Text('广播', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            Text(
-              '还没接电台数据源',
-              style: TextStyle(fontSize: 13, color: Colors.black.withValues(alpha: 0.45)),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import '../widgets/cover.dart';
 import '../widgets/mini_player.dart';
 import 'player_screen.dart';
 
+/// 首页:大标题 + 右上角胶囊 + 问候语 + 两张推荐大卡 + 横滑歌单
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onSearchTap});
 
@@ -21,7 +22,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final ChartsService _charts = ChartsService();
   List<Playlist> _lists = const [];
   bool _loading = true;
-  String? _error;
 
   @override
   void initState() {
@@ -30,22 +30,26 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() => _loading = true);
     final lists = await _charts.load();
     if (!mounted) return;
     setState(() {
       _lists = lists;
       _loading = false;
-      if (lists.isEmpty) _error = '榜单加载失败,下拉重试';
     });
   }
 
-  Future<void> _playSong(Song song, List<Song> queue) async {
-    final index = queue.indexOf(song);
-    await PlayerController.instance.playSong(song, queue: queue, index: index);
+  String get _greeting {
+    final hour = DateTime.now().hour;
+    if (hour < 6) return '夜深了';
+    if (hour < 12) return '早上好';
+    if (hour < 18) return '下午好';
+    return '晚上好';
+  }
+
+  Future<void> _play(Song song, List<Song> queue) async {
+    await PlayerController.instance
+        .playSong(song, queue: queue, index: queue.indexOf(song));
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const PlayerScreen()),
@@ -59,34 +63,37 @@ class _HomeScreenState extends State<HomeScreen> {
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 190),
+          padding: const EdgeInsets.only(bottom: 200),
           children: [
-            _buildTopBar(),
-            const SizedBox(height: 18),
-            if (_loading)
-              const SizedBox(
-                height: 208,
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              SizedBox(
-                height: 208,
-                child: Center(
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(color: Color(0xFF8A8A8E)),
-                  ),
-                ),
-              )
-            else
-              _buildCarousel(),
+            _header(),
             const SizedBox(height: 26),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                _greeting,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF111114),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (_loading)
+              const SizedBox(height: 300, child: Center(child: CircularProgressIndicator()))
+            else
+              _featureCards(),
+            const SizedBox(height: 30),
             if (_lists.isNotEmpty) ...[
-              _SectionHeader(title: '为你选的歌', onMore: () {}),
-              _buildPicks(),
-              const SizedBox(height: 26),
-              _SectionHeader(title: '精选歌单', onMore: () {}),
-              _buildPlaylistGrid(),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  '推荐歌单',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 14),
+              _playlistRow(),
             ],
           ],
         ),
@@ -94,304 +101,216 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              boxShadow: const [
-                BoxShadow(color: Color(0x12000000), blurRadius: 14, offset: Offset(0, 4)),
-              ],
-            ),
-            child: const Icon(Icons.music_note, color: Color(0xFF3DBE6B)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: GestureDetector(
-              onTap: widget.onSearchTap,
-              child: Container(
-                height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF2F2F4),
-                  borderRadius: BorderRadius.circular(23),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.search, color: Color(0xFF8A8A8E), size: 20),
-                    SizedBox(width: 8),
-                    Text('搜索', style: TextStyle(color: Color(0xFF8A8A8E), fontSize: 16)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCarousel() {
-    final width = MediaQuery.sizeOf(context).width * 0.64;
-    return SizedBox(
-      height: 210,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _lists.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (context, i) => _ChartCard(
-          playlist: _lists[i],
-          width: width,
-          onTap: () => _playSong(_lists[i].songs.first, _lists[i].songs),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPicks() {
-    final songs = _lists.first.songs.take(4).toList();
-    return Column(
-      children: [
-        for (final song in songs)
-          SongTile(
-            song: song,
-            onTap: () => _playSong(song, _lists.first.songs),
-            trailing: _FavoriteButton(song: song),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPlaylistGrid() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < _lists.length && i < 3; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => _playSong(_lists[i].songs.first, _lists[i].songs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AspectRatio(
-                      aspectRatio: 1,
-                      child: Cover(
-                        url: _lists[i].songs.first.coverUrl,
-                        size: double.infinity,
-                        radius: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _lists[i].title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF111114),
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _lists[i].subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF8A8A8E)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.onMore});
-
-  final String title;
-  final VoidCallback onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
-      child: Row(
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
+          const Text(
+            '首页',
+            style: TextStyle(
+              fontSize: 38,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1,
               color: Color(0xFF111114),
             ),
           ),
           const Spacer(),
-          IconButton(
-            onPressed: onMore,
-            icon: const Icon(Icons.chevron_right, color: Color(0xFFB0B0B5)),
+          GestureDetector(
+            onTap: widget.onSearchTap,
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: const Color(0xFFE6E6EA)),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(width: 6),
+                  const Icon(Icons.queue_music, size: 22, color: Color(0xFF1C1C1E)),
+                  const SizedBox(width: 10),
+                  const CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Color(0xFFB9C4E8),
+                    child: Text('想', style: TextStyle(fontSize: 13, color: Colors.white)),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
-}
 
-class _ChartCard extends StatelessWidget {
-  const _ChartCard({
-    required this.playlist,
-    required this.width,
-    required this.onTap,
-  });
-
-  final Playlist playlist;
-  final double width;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final covers = [...playlist.covers];
-    while (covers.length < 4) {
-      covers.add('');
+  Widget _featureCards() {
+    if (_lists.isEmpty) {
+      return const SizedBox(
+        height: 300,
+        child: Center(
+          child: Text('榜单加载失败,下拉重试', style: TextStyle(color: Color(0xFF8A8A8E))),
+        ),
+      );
     }
 
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: SizedBox(
-          width: width,
-          height: 210,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Column(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Expanded(child: _Tile(url: covers[0])),
-                        Expanded(child: _Tile(url: covers[1])),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Expanded(child: _Tile(url: covers[2])),
-                        Expanded(child: _Tile(url: covers[3])),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x99000000), Color(0x33000000), Color(0xCC000000)],
-                    stops: [0, 0.45, 1],
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 14,
-                left: 14,
-                right: 14,
-                child: Text(
-                  playlist.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 14,
-                right: 60,
-                bottom: 14,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final cards = <_FeatureCardData>[
+      _FeatureCardData(
+        icon: Icons.calendar_today,
+        label: '每日推荐',
+        title: '今日限定好歌推荐',
+        playlist: _lists.first,
+      ),
+      if (_lists.length > 1)
+        _FeatureCardData(
+          icon: Icons.favorite,
+          label: '心动模式',
+          title: '红心歌曲和相似推荐',
+          playlist: _lists[1],
+        ),
+    ];
+
+    final width = MediaQuery.sizeOf(context).width * 0.56;
+    return SizedBox(
+      height: 340,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemCount: cards.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        itemBuilder: (context, i) {
+          final data = cards[i];
+          return GestureDetector(
+            onTap: () => _play(data.playlist.songs.first, data.playlist.songs),
+            child: SizedBox(
+              width: width,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      playlist.songs.first.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xE6FFFFFF),
-                        fontWeight: FontWeight.w500,
+                    Cover(url: data.playlist.songs.first.coverUrl, size: width, radius: 0),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00000000), Color(0x66000000), Color(0xF2000000)],
+                          stops: [0.35, 0.62, 1],
+                        ),
                       ),
                     ),
-                    Text(
-                      playlist.songs.first.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF)),
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 18,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(data.icon, size: 15, color: Colors.white70),
+                              const SizedBox(width: 6),
+                              Text(
+                                data.label,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xCCFFFFFF),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            data.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              height: 1.25,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-              Positioned(
-                right: 12,
-                bottom: 12,
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _playlistRow() {
+    return SizedBox(
+      height: 210,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemCount: _lists.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        itemBuilder: (context, i) {
+          final list = _lists[i];
+          return GestureDetector(
+            onTap: () => _play(list.songs.first, list.songs),
+            child: SizedBox(
+              width: 150,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Cover(url: list.songs.first.coverUrl, size: 150, radius: 14),
+                  const SizedBox(height: 8),
+                  Text(
+                    list.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF111114),
+                    ),
                   ),
-                  child: const Icon(Icons.play_arrow, color: Colors.black, size: 22),
-                ),
+                  Text(
+                    '${list.songs.length} 首 · ${list.subtitle}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF8A8A8E)),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({required this.url});
+class _FeatureCardData {
+  const _FeatureCardData({
+    required this.icon,
+    required this.label,
+    required this.title,
+    required this.playlist,
+  });
 
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    if (url.isEmpty) {
-      return const ColoredBox(color: Color(0xFF2C2C2E));
-    }
-    return Image.network(
-      url,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF2C2C2E)),
-    );
-  }
+  final IconData icon;
+  final String label;
+  final String title;
+  final Playlist playlist;
 }
 
-class _FavoriteButton extends StatelessWidget {
-  const _FavoriteButton({required this.song});
+/// 收藏按钮,首页列表复用
+class FavoriteButton extends StatelessWidget {
+  const FavoriteButton({super.key, required this.song});
 
   final Song song;
 
@@ -410,5 +329,18 @@ class _FavoriteButton extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// 供其它页面复用的歌曲行(带封面与时长)
+class HomeSongTile extends StatelessWidget {
+  const HomeSongTile({super.key, required this.song, this.onTap});
+
+  final Song song;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SongTile(song: song, onTap: onTap, trailing: FavoriteButton(song: song));
   }
 }
