@@ -37,4 +37,24 @@ info["UIBackgroundModes"] = sorted(modes)
 with plist_path.open("wb") as fh:
     plistlib.dump(info, fh)
 
+# 3. 关掉 lint:AGP 自带的 lint 解析 webview_flutter_android 的生成代码时会崩
+root_gradle_kts = ROOT / "android/build.gradle.kts"
+root_gradle_groovy = ROOT / "android/build.gradle"
+patch = """
+// CI:禁用 lint,webview 插件的生成代码会触发 AGP lint 的已知崩溃
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lint")) enabled = false
+    }
+}
+"""
+if root_gradle_kts.exists():
+    text = root_gradle_kts.read_text(encoding="utf-8")
+    if "lintVital" not in text and "禁用 lint" not in text:
+        root_gradle_kts.write_text(text + patch, encoding="utf-8")
+elif root_gradle_groovy.exists():
+    text = root_gradle_groovy.read_text(encoding="utf-8")
+    if "禁用 lint" not in text:
+        root_gradle_groovy.write_text(text + patch, encoding="utf-8")
+
 print("native config patched")
